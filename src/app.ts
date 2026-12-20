@@ -20,7 +20,9 @@ const iconPaths = {
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
-  back: '<path d="M19 12H5m6-6-6 6 6 6"/>'
+  back: '<path d="M19 12H5m6-6-6 6 6 6"/>',
+  heart: '<path d="M20.8 8.6c0 4.1-8.8 9.5-8.8 9.5S3.2 12.7 3.2 8.6a4.6 4.6 0 0 1 8.8-1.9 4.6 4.6 0 0 1 8.8 1.9Z"/>',
+  expand: '<path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/>'
 } as const
 type Icon = keyof typeof iconPaths
 const icon = (name: Icon, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconPaths[name]}</svg>`
@@ -95,7 +97,7 @@ function publicHeader(id: BrandId) {
   return `${topbar(id)}<header class="station-header"><div class="shell station-inner">
     <a class="station-brand" href="#${id}">${logo(id)} <span><b>${brand.name}</b><small>${brand.format}</small></span></a>
     <nav class="site-nav" id="station-navigation" aria-label="სადგურის მენიუ">
-      <a href="#${id}/news">${id === 'hereti' ? 'სიახლეები' : brand.section}</a><a href="#${id}/shows">გადაცემები</a><a href="#${id}/schedule">განრიგი</a>
+      ${id === 'relax' ? '<a href="#relax/moods">განწყობები</a><a href="#relax/news">მუსიკა</a><a href="#relax/engagement">ქვიზები</a><a href="#relax/schedule">განრიგი</a>' : `<a href="#${id}/news">${id === 'hereti' ? 'სიახლეები' : brand.section}</a><a href="#${id}/shows">გადაცემები</a><a href="#${id}/schedule">განრიგი</a>`}
     </nav>
     <div class="station-actions"><a class="button button-outline station-ad" href="#${id}/advertise">${icon('ad', 17)} <span>განათავსე რეკლამა</span></a><button type="button" class="bare mobile-menu" data-menu aria-expanded="false" aria-controls="station-navigation" aria-label="მენიუ">${icon('menu')}</button></div>
   </div></header>`
@@ -121,50 +123,66 @@ function publicPage(id: BrandId) {
       ${discovery(id)}
     </section>
     <section class="shell engagement-section" id="engagement">${engagementSection(id)}</section>
-    <section class="schedule-area"><div class="shell broadcasting-grid">
+    ${broadcasting(id)}
+    <section class="shell commercial-wrap"><div class="commercial"><div><h2>განათავსე რეკლამა</h2><p>აირჩიე აუდიტორია, არხები და ბიუჯეტი. მიიღე სატესტო შეთავაზება და გააგზავნე მოთხოვნა.</p></div><a class="button primary" href="#${id}/advertise">სარეკლამო შეთავაზება ${icon('arrows', 17)}</a></div></section>
+  </main>${bottom(id)}`
+}
+function broadcasting(id: BrandId) {
+  const brand = brands[id]
+  return `<section class="schedule-area"><div class="shell broadcasting-grid">
       <div id="shows" class="broadcast-shows"><div class="section-title"><h2>გადაცემები</h2></div>
         <div class="show-list">${brand.shows.map((show, i) => `<button type="button" class="show-item" data-show="${i}"><span class="show-icon">${icon('radio', 20)}</span><span><b>${show.title}</b><small>${show.description}</small></span>${icon('diagonal', 17)}</button>`).join('')}</div>
       </div>
       <div id="schedule" class="broadcast-schedule"><div class="section-title"><h2>განრიგი</h2><span class="section-note">თბილისის დრო · დემო</span></div><div id="schedule-content">${schedule(brand)}</div></div>
-    </div></section>
-    <section class="shell commercial-wrap"><div class="commercial"><div><h2>განათავსე რეკლამა</h2><p>აირჩიე აუდიტორია, არხები და ბიუჯეტი. მიიღე სატესტო შეთავაზება და გააგზავნე მოთხოვნა.</p></div><a class="button primary" href="#${id}/advertise">სარეკლამო შეთავაზება ${icon('arrows', 17)}</a></div></section>
-  </main>${bottom(id)}`
+    </div></section>`
 }
 function updatePlayer() {
   const playing = audioBrand === selectedBrand && (!audio.paused || audioStarting)
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-play]')) {
-    button.innerHTML = icon(playing ? 'pause' : 'play', button.classList.contains('play-main') ? 25 : 18) + (button.classList.contains('play-main') ? '' : `<span>${playing ? 'ეთერის შეჩერება' : 'ეთერის მოსმენა'}</span>`)
-    button.setAttribute('aria-label', playing ? 'ეთერის შეჩერება' : 'ეთერის მოსმენა')
+    const label = selectedBrand === 'relax' ? (playing ? 'დაკვრის შეჩერება' : 'დემოს მოსმენა') : (playing ? 'ეთერის შეჩერება' : 'ეთერის მოსმენა')
+    button.innerHTML = icon(playing ? 'pause' : 'play', button.classList.contains('play-main') ? 25 : 18) + (button.classList.contains('play-main') ? '' : `<span>${label}</span>`)
+    button.setAttribute('aria-label', label)
     button.setAttribute('aria-pressed', String(playing))
   }
   root.querySelector('.player')?.classList.toggle('playing', playing)
-  const volume = root.querySelector<HTMLInputElement>('#volume')
-  if (volume) volume.value = String(audio.muted ? 0 : audio.volume * 100)
-  const mute = root.querySelector<HTMLButtonElement>('[data-mute]')
-  if (mute) {
+  document.querySelectorAll<HTMLInputElement>('#volume, [data-relax-volume]').forEach(volume => {
+    volume.value = String(audio.muted ? 0 : audio.volume * 100)
+  })
+  document.querySelectorAll<HTMLButtonElement>('[data-mute]').forEach(mute => {
     const silent = audio.muted || audio.volume === 0
     mute.innerHTML = icon(silent ? 'mute' : 'volume')
     mute.setAttribute('aria-label', silent ? 'ხმის ჩართვა' : 'ხმის გამორთვა')
-  }
+  })
+  if (document.body.dataset.theme === 'relax') updateRelaxPlayer()
 }
-async function togglePlay() {
+async function togglePlay(relaxChoice?: RelaxTrackId) {
   const target = selectedBrand
   const intent = ++audioIntent
-  if (audioBrand === target && (audioStarting || !audio.paused)) {
+  if (!relaxChoice && audioBrand === target && (audioStarting || !audio.paused)) {
     audioStarting = false
     audio.pause()
     updatePlayer()
     return
   }
-  if (audioBrand !== target) {
+  if (audioBrand !== target || audio.error) {
     audioBrand = target
     audio.src = assets[`audio-${target}`]
+    if (target === 'relax') {
+      relaxTrack = relaxChoice ?? relaxTrack
+      relaxStartPending = true
+    }
+  } else if (target === 'relax' && relaxChoice) {
+    selectRelaxTrack(relaxChoice)
   }
   audioStarting = true
   updatePlayer()
   try {
+    if (target === 'relax') void enableRelaxAnalysis()
     await audio.play()
-    if (intent === audioIntent) recordActivity(target, entry => { entry.plays++ })
+    if (intent === audioIntent) {
+      recordActivity(target, entry => { entry.plays++ })
+      if (target === 'relax') rememberRelaxTrack()
+    }
   }
   catch { if (intent === audioIntent) showNotice('აუდიოს ჩართვა ვერ მოხერხდა. სცადე ხელახლა.') }
   finally {
@@ -177,17 +195,27 @@ async function togglePlay() {
 audio.addEventListener('play', updatePlayer)
 audio.addEventListener('pause', updatePlayer)
 audio.addEventListener('volumechange', updatePlayer)
+audio.addEventListener('loadedmetadata', seekRelaxStart)
+audio.addEventListener('timeupdate', controlRelaxRange)
+for (const event of ['waiting', 'playing', 'error']) audio.addEventListener(event, updatePlayer)
+relaxMotion.addEventListener('change', updateRelaxMeter)
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) checkRelaxSleep()
+  updateRelaxMeter()
+})
 
 function openModal(html: string) {
   if (!modal.open) closeAfterModal = document.activeElement as HTMLElement | null
   modal.innerHTML = html
   if (!modal.open) modal.showModal()
   modal.scrollTop = 0
+  if (document.body.dataset.theme === 'relax') updateRelaxMeter()
 }
 modal.addEventListener('close', () => {
   brief = undefined
   closeAfterModal?.focus()
   closeAfterModal = null
+  if (document.body.dataset.theme === 'relax') updateRelaxMeter()
 })
 modal.addEventListener('click', event => {
   if (event.target === modal && (event.clientX < modal.getBoundingClientRect().left || event.clientX > modal.getBoundingClientRect().right || event.clientY < modal.getBoundingClientRect().top || event.clientY > modal.getBoundingClientRect().bottom)) modal.close()
@@ -201,13 +229,15 @@ function adForm(brand: BrandId) {
     <div class="fields-grid">
       <label>სატესტო დამკვეთი<select name="advertiser">${Object.entries(advertisers).map(([id, label]) => option(id, label)).join('')}</select></label>
       <label>კამპანიის მიზანი<select name="goal">${goals.map(goal => option(goal)).join('')}</select></label>
-      <label>რეგიონი<select name="region">${regions.map(region => option(region, region, brief!.region)).join('')}</select></label>
-      <label>ბიუჯეტი (₾)<input name="budget" type="number" min="1" max="1000000" step="1" value="${brief.budget}" required></label>
+      <label>სამიზნე რეგიონი<select name="region">${regions.map(region => option(region, region, brief!.region)).join('')}</select></label>
+      ${brand === 'relax' ? `<label>სამიზნე აუდიტორია<select name="audience">${relaxAdAudiences.map(audience => option(audience)).join('')}</select></label>
+        <label>ციფრული განთავსება<select name="placement" aria-describedby="relax-placement-note">${relaxAdPlacements.map(placement => option(placement)).join('')}</select><small id="relax-placement-note">არჩევანი გადაეცემა Ads Manager-ს. ფასი ეფუძნება ციფრულ პაკეტს.</small></label>` : ''}
+      <label>სატესტო ბიუჯეტი (₾)<input name="budget" type="number" min="1" max="1000000" step="1" value="${brief.budget}" required></label>
       <label>ხანგრძლივობა (დღე)<input name="days" type="number" min="1" max="90" step="1" value="${brief.days}" required></label>
     </div>
-    <fieldset class="channel-field"><legend>განთავსების არხები</legend><div class="channel-choices">
+    ${brand === 'relax' ? '<input type="hidden" name="channels" value="digital">' : `<fieldset class="channel-field"><legend>განთავსების არხები</legend><div class="channel-choices">
       ${channels.map(channel => `<label class="channel-option"><input type="checkbox" name="channels" value="${channel}" ${brief!.channels.includes(channel) ? 'checked' : ''}> ${icon(channel === 'fm' ? 'radio' : 'grid', 19)} <span>${channelLabels[channel]}</span></label>`).join('')}
-    </div></fieldset>
+    </div></fieldset>`}
     <div id="quote" class="quote" aria-live="polite"></div>
     <div class="form-end"><button class="button primary" type="submit" id="send-request">სატესტო მოთხოვნის გაგზავნა ${icon('arrows', 17)}</button></div>
   </form>`)
@@ -216,10 +246,16 @@ function adForm(brand: BrandId) {
 function readBrief(form: HTMLFormElement, brand: BrandId): Brief | undefined {
   const fd = new FormData(form)
   const chosen = fd.getAll('channels') as Channel[]
-  if (!chosen.length || Array.from(form.querySelectorAll('input')).some(input => !input.validity.valid)) return
+  if (!chosen.length || (brand === 'relax' && (chosen.length !== 1 || chosen[0] !== 'digital')) ||
+    Array.from(form.querySelectorAll('input')).some(input => !input.validity.valid)) return
   const advertiser = fd.get('advertiser') as Advertiser
   if (!Object.hasOwn(advertisers, advertiser)) return
-  return { brand, advertiser, goal: fd.get('goal') as Goal, region: fd.get('region') as Region, days: Number(fd.get('days')), budget: Number(fd.get('budget')), channels: chosen }
+  const region = fd.get('region') as Region
+  const selectedAudience = fd.get('audience') as typeof relaxAdAudiences[number]
+  const selectedPlacement = fd.get('placement') as typeof relaxAdPlacements[number]
+  const audience = brand === 'relax' && relaxAdAudiences.includes(selectedAudience) ? selectedAudience : undefined
+  const placement = brand === 'relax' && relaxAdPlacements.includes(selectedPlacement) ? selectedPlacement : undefined
+  return { brand, advertiser, audience, placement, goal: fd.get('goal') as Goal, region, days: Number(fd.get('days')), budget: Number(fd.get('budget')), channels: chosen }
 }
 function renderQuote() {
   if (!brief) return
@@ -237,7 +273,8 @@ function renderQuote() {
   const quote = quoteFor(current, tariffs)
   target.innerHTML = `<div class="quote-title"><div><small>რეკომენდებული სატესტო პაკეტი</small><strong>${escapeHtml(quote.name)}</strong></div><b>${money(quote.cost)}</b></div>
     <p>${escapeHtml(tariffs[quote.key].description)}</p>
-    <p class="quote-details">${money(quote.daily)} დღეში × ${current.days} დღე × ${quote.regionFactor} (რეგიონი) × ${quote.goalFactor} (მიზანი)${quote.fmBrands.length ? ` · FM: ${quote.fmBrands.map(id => brands[id].short).join(', ')}` : ''}</p>
+    <p class="quote-details">ილუსტრაციული ფასი · ${money(quote.daily)} დღეში × ${current.days} დღე × ${quote.regionFactor} (რეგიონი) × ${quote.goalFactor} (მიზანი)${quote.fmBrands.length ? ` · FM: ${quote.fmBrands.map(id => brands[id].short).join(', ')}` : ''}</p>
+    ${current.brand === 'relax' ? relaxCampaignSummary(current) : ''}
     <p class="${quote.within ? 'within' : 'over'}">${icon(quote.within ? 'check' : 'ad', 15)} ${quote.within ? 'შეესაბამება შენს ბიუჯეტს' : `ბიუჯეტს აჭარბებს ${money(quote.cost - current.budget)}-ით. შეცვალე ბიუჯეტი, დღეები ან არხები.`}</p>`
   submit.disabled = !quote.within
 }
@@ -252,6 +289,7 @@ function sendRequest(form: HTMLFormElement) {
   openModal(`<div class="modal-head success">${modalClose()}<div class="success-icon">${icon('check', 31)}</div>${demoTag()}
     <h2 id="modal-title">სატესტო მოთხოვნა შექმნილია</h2>
     <p><strong>${order.id}</strong> · ${brands[current.brand].name}<br>${escapeHtml(quote.name)} · ${money(quote.cost)} · სატესტო</p>
+    ${current.brand === 'relax' ? relaxCampaignSummary(current) : ''}
     ${!storageAvailable ? '<p>ბრაუზერის შენახვა მიუწვდომელია. ჩანაწერი ხელმისაწვდომია გვერდის განახლებამდე.</p>' : ''}
     <div class="form-end"><a class="button primary" href="${requestDestination(order)}" data-close>მოთხოვნის ნახვა პანელში ${icon('arrows', 17)}</a><button type="button" class="button button-outline" data-export="${order.id}">JSON ჩამოტვირთვა</button></div>
   </div>`)
@@ -443,6 +481,12 @@ function render(force = false) {
     const screen = [first, tab, third].join('/')
     const changed = currentScreen !== screen
     if (!changed && !force) return
+    if (selectedBrand === 'relax') {
+      audioIntent++
+      audioStarting = false
+      audio.pause()
+      endRelaxSession()
+    }
     if (changed && tab === 'placements') {
       editingPlacement = ''
       selectedPlacementOrder = loadDemo().orders.some(o => o.id === third) ? third : ''
@@ -473,6 +517,7 @@ function render(force = false) {
       audioIntent++
       audioStarting = false
       audio.pause()
+      if (selectedBrand === 'relax') endRelaxSession()
       weekend = false
     }
     selectedBrand = brand
@@ -481,7 +526,7 @@ function render(force = false) {
     if (view === 'article' && changed && articlesFor(brand).some(item => item.id === third)) {
       recordActivity(brand, entry => { entry.views[third] = (entry.views[third] ?? 0) + 1 })
     }
-    root.innerHTML = view === 'article' ? articlePage(brand, third) : view === 'advertise' ? offerPage(brand) : publicPage(brand)
+    root.innerHTML = view === 'article' ? articlePage(brand, third) : view === 'advertise' ? brand === 'relax' ? relaxAdOffer() : offerPage(brand) : brand === 'relax' ? relaxHome() : publicPage(brand)
     if (view === 'article') {
       const title = root.querySelector('h1')?.textContent
       if (title) document.title = title + ' · ' + brands[brand].name
@@ -489,7 +534,7 @@ function render(force = false) {
     updatePlayer()
     currentScreen = screen
   }
-  const section = ['news', 'shows', 'schedule'].includes(second) ? root.querySelector<HTMLElement>('#' + second) : null
+  const section = ['news', 'shows', 'schedule', 'moods', 'engagement'].includes(second) ? root.querySelector<HTMLElement>('#' + second) : null
   if (section) {
     requestAnimationFrame(() => {
       section.tabIndex = -1
@@ -498,6 +543,15 @@ function render(force = false) {
     })
   } else if (changed || !second) window.scrollTo(0, 0)
 }
+
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || modal.open) return
+  const menu = root.querySelector<HTMLButtonElement>('.mobile-menu[aria-expanded="true"]')
+  if (!menu) return
+  menu.setAttribute('aria-expanded', 'false')
+  root.querySelector('.site-nav')?.classList.remove('open')
+  menu.focus()
+})
 
 document.addEventListener('click', event => {
   const target = (event.target as Element).closest<HTMLElement>('button, a')
@@ -524,6 +578,16 @@ document.addEventListener('click', event => {
   }
   if (d.import !== undefined) root.querySelector<HTMLInputElement>('#request-import')?.click()
   if (d.ad !== undefined) adForm(selectedBrand)
+  if (isRelaxTrack(d.relaxTrack)) void togglePlay(d.relaxTrack)
+  if (d.relaxExpand !== undefined) openRelaxPlayer()
+  if (d.relaxFavourite !== undefined) toggleRelaxFavourite()
+  if (d.relaxShare !== undefined) void shareRelaxArticle()
+  if (d.relaxQuiz === 'knowledge' || d.relaxQuiz === 'genre') openRelaxQuiz(d.relaxQuiz)
+  if (d.relaxFormat && Object.hasOwn(relaxAdFormats, d.relaxFormat)) {
+    root.querySelector('[data-relax-format][aria-pressed="true"]')?.setAttribute('aria-pressed', 'false')
+    target.setAttribute('aria-pressed', 'true')
+    root.querySelector('#relax-format-preview')!.innerHTML = relaxAdPreview(d.relaxFormat as keyof typeof relaxAdFormats)
+  }
   if (d.category !== undefined) {
     root.querySelector('[data-category][aria-pressed="true"]')?.setAttribute('aria-pressed', 'false')
     target.setAttribute('aria-pressed', 'true')
@@ -588,7 +652,7 @@ document.addEventListener('click', event => {
 document.addEventListener('input', event => {
   const target = event.target as HTMLInputElement
   if (target.id === 'content-search') refreshDiscovery()
-  if (target.id === 'volume') {
+  if (target.id === 'volume' || target.hasAttribute('data-relax-volume')) {
     const level = Number(target.value) / 100
     audio.volume = level
     if (level > 0) previousVolume = level
@@ -619,6 +683,7 @@ async function importRequest(input: HTMLInputElement) {
 
 document.addEventListener('change', event => {
   const target = event.target as HTMLSelectElement
+  if (target.hasAttribute('data-relax-sleep')) setRelaxSleep(Number(target.value))
   if (target.id === 'editor-brand' || target.id === 'editor-article') {
     if (target.id === 'editor-brand') {
       editorBrand = target.value as BrandId
@@ -646,6 +711,7 @@ document.addEventListener('submit', event => {
   const form = event.target as HTMLFormElement
   event.preventDefault()
   const data = new FormData(form)
+  if (form.id === 'relax-quiz') scoreRelaxQuiz(form)
   if (form.id === 'ad-form') sendRequest(form)
   if (form.id === 'quiz-form' || form.id === 'poll-form') {
     const choice = data.get('choice')
