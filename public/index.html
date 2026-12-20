@@ -963,10 +963,10 @@ function updateDemo(update) {
     return draft;
 }
 function exportRequest(order) {
-    const { id, created, brand, goal, region, days, budget, channels, quote, advertiser } = order;
+    const { id, created, brand, goal, region, days, budget, channels, quote, advertiser, audience, placement } = order;
     return {
         version: 1,
-        request: { id, created, brand, advertiser, goal, region, days, budget, channels, tariff: { name: quote.name, daily: quote.daily } }
+        request: { id, created, brand, advertiser, audience, placement, goal, region, days, budget, channels, tariff: { name: quote.name, daily: quote.daily } }
     };
 }
 function validateRequest(value) {
@@ -1631,10 +1631,9 @@ function relaxAdOffer() {
         '<a class="text-link" href="' + deployment.managerUrl + '">Hereti Ads Manager ' + icon('diagonal', 15) +
         '</a></section></main>' + bottom('relax') + relaxDock();
 }
-function relaxCampaignSummary(current, form) {
-    const data = new FormData(form);
-    const audience = escapeHtml(String(data.get('audience') ?? ''));
-    const placement = escapeHtml(String(data.get('placement') ?? ''));
+function relaxCampaignSummary(current) {
+    const audience = escapeHtml(current.audience ?? '');
+    const placement = escapeHtml(current.placement ?? '');
     return '<dl class="relax-campaign-summary"><div><dt>მიზანი</dt><dd>' + current.goal + '</dd></div>' +
         '<div><dt>სამიზნე აუდიტორია</dt><dd>' + audience + ' · ' + current.region + '</dd></div>' +
         '<div><dt>პერიოდი და ბიუჯეტი</dt><dd>' + current.days + ' დღე · ' + money(current.budget) + '</dd></div>' +
@@ -1950,7 +1949,7 @@ function adForm(brand) {
       <label>კამპანიის მიზანი<select name="goal">${goals.map(goal => option(goal)).join('')}</select></label>
       <label>სამიზნე რეგიონი<select name="region">${regions.map(region => option(region, region, brief.region)).join('')}</select></label>
       ${brand === 'relax' ? `<label>სამიზნე აუდიტორია<select name="audience">${relaxAdAudiences.map(audience => option(audience)).join('')}</select></label>
-        <label>ციფრული განთავსება<select name="placement" aria-describedby="relax-placement-note">${relaxAdPlacements.map(placement => option(placement)).join('')}</select><small id="relax-placement-note">არჩევანი ჩანს შეჯამებაში. ფასი ეფუძნება ციფრულ პაკეტს.</small></label>` : ''}
+        <label>ციფრული განთავსება<select name="placement" aria-describedby="relax-placement-note">${relaxAdPlacements.map(placement => option(placement)).join('')}</select><small id="relax-placement-note">არჩევანი გადაეცემა Ads Manager-ს. ფასი ეფუძნება ციფრულ პაკეტს.</small></label>` : ''}
       <label>სატესტო ბიუჯეტი (₾)<input name="budget" type="number" min="1" max="1000000" step="1" value="${brief.budget}" required></label>
       <label>ხანგრძლივობა (დღე)<input name="days" type="number" min="1" max="90" step="1" value="${brief.days}" required></label>
     </div>
@@ -1971,7 +1970,12 @@ function readBrief(form, brand) {
     const advertiser = fd.get('advertiser');
     if (!Object.hasOwn(advertisers, advertiser))
         return;
-    return { brand, advertiser, goal: fd.get('goal'), region: fd.get('region'), days: Number(fd.get('days')), budget: Number(fd.get('budget')), channels: chosen };
+    const region = fd.get('region');
+    const selectedAudience = fd.get('audience');
+    const selectedPlacement = fd.get('placement');
+    const audience = brand === 'relax' && relaxAdAudiences.includes(selectedAudience) ? selectedAudience : undefined;
+    const placement = brand === 'relax' && relaxAdPlacements.includes(selectedPlacement) ? selectedPlacement : undefined;
+    return { brand, advertiser, audience, placement, goal: fd.get('goal'), region, days: Number(fd.get('days')), budget: Number(fd.get('budget')), channels: chosen };
 }
 function renderQuote() {
     if (!brief)
@@ -1992,7 +1996,7 @@ function renderQuote() {
     target.innerHTML = `<div class="quote-title"><div><small>რეკომენდებული სატესტო პაკეტი</small><strong>${escapeHtml(quote.name)}</strong></div><b>${money(quote.cost)}</b></div>
     <p>${escapeHtml(tariffs[quote.key].description)}</p>
     <p class="quote-details">ილუსტრაციული ფასი · ${money(quote.daily)} დღეში × ${current.days} დღე × ${quote.regionFactor} (რეგიონი) × ${quote.goalFactor} (მიზანი)${quote.fmBrands.length ? ` · FM: ${quote.fmBrands.map(id => brands[id].short).join(', ')}` : ''}</p>
-    ${current.brand === 'relax' ? relaxCampaignSummary(current, form) : ''}
+    ${current.brand === 'relax' ? relaxCampaignSummary(current) : ''}
     <p class="${quote.within ? 'within' : 'over'}">${icon(quote.within ? 'check' : 'ad', 15)} ${quote.within ? 'შეესაბამება შენს ბიუჯეტს' : `ბიუჯეტს აჭარბებს ${money(quote.cost - current.budget)}-ით. შეცვალე ბიუჯეტი, დღეები ან არხები.`}</p>`;
     submit.disabled = !quote.within;
 }
@@ -2012,7 +2016,7 @@ function sendRequest(form) {
     openModal(`<div class="modal-head success">${modalClose()}<div class="success-icon">${icon('check', 31)}</div>${demoTag()}
     <h2 id="modal-title">სატესტო მოთხოვნა შექმნილია</h2>
     <p><strong>${order.id}</strong> · ${brands[current.brand].name}<br>${escapeHtml(quote.name)} · ${money(quote.cost)} · სატესტო</p>
-    ${current.brand === 'relax' ? relaxCampaignSummary(current, form) : ''}
+    ${current.brand === 'relax' ? relaxCampaignSummary(current) : ''}
     ${!storageAvailable ? '<p>ბრაუზერის შენახვა მიუწვდომელია. ჩანაწერი ხელმისაწვდომია გვერდის განახლებამდე.</p>' : ''}
     <div class="form-end"><a class="button primary" href="${requestDestination(order)}" data-close>მოთხოვნის ნახვა პანელში ${icon('arrows', 17)}</a><button type="button" class="button button-outline" data-export="${order.id}">JSON ჩამოტვირთვა</button></div>
   </div>`);

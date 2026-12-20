@@ -231,7 +231,7 @@ function adForm(brand: BrandId) {
       <label>კამპანიის მიზანი<select name="goal">${goals.map(goal => option(goal)).join('')}</select></label>
       <label>სამიზნე რეგიონი<select name="region">${regions.map(region => option(region, region, brief!.region)).join('')}</select></label>
       ${brand === 'relax' ? `<label>სამიზნე აუდიტორია<select name="audience">${relaxAdAudiences.map(audience => option(audience)).join('')}</select></label>
-        <label>ციფრული განთავსება<select name="placement" aria-describedby="relax-placement-note">${relaxAdPlacements.map(placement => option(placement)).join('')}</select><small id="relax-placement-note">არჩევანი ჩანს შეჯამებაში. ფასი ეფუძნება ციფრულ პაკეტს.</small></label>` : ''}
+        <label>ციფრული განთავსება<select name="placement" aria-describedby="relax-placement-note">${relaxAdPlacements.map(placement => option(placement)).join('')}</select><small id="relax-placement-note">არჩევანი გადაეცემა Ads Manager-ს. ფასი ეფუძნება ციფრულ პაკეტს.</small></label>` : ''}
       <label>სატესტო ბიუჯეტი (₾)<input name="budget" type="number" min="1" max="1000000" step="1" value="${brief.budget}" required></label>
       <label>ხანგრძლივობა (დღე)<input name="days" type="number" min="1" max="90" step="1" value="${brief.days}" required></label>
     </div>
@@ -250,7 +250,12 @@ function readBrief(form: HTMLFormElement, brand: BrandId): Brief | undefined {
     Array.from(form.querySelectorAll('input')).some(input => !input.validity.valid)) return
   const advertiser = fd.get('advertiser') as Advertiser
   if (!Object.hasOwn(advertisers, advertiser)) return
-  return { brand, advertiser, goal: fd.get('goal') as Goal, region: fd.get('region') as Region, days: Number(fd.get('days')), budget: Number(fd.get('budget')), channels: chosen }
+  const region = fd.get('region') as Region
+  const selectedAudience = fd.get('audience') as typeof relaxAdAudiences[number]
+  const selectedPlacement = fd.get('placement') as typeof relaxAdPlacements[number]
+  const audience = brand === 'relax' && relaxAdAudiences.includes(selectedAudience) ? selectedAudience : undefined
+  const placement = brand === 'relax' && relaxAdPlacements.includes(selectedPlacement) ? selectedPlacement : undefined
+  return { brand, advertiser, audience, placement, goal: fd.get('goal') as Goal, region, days: Number(fd.get('days')), budget: Number(fd.get('budget')), channels: chosen }
 }
 function renderQuote() {
   if (!brief) return
@@ -269,7 +274,7 @@ function renderQuote() {
   target.innerHTML = `<div class="quote-title"><div><small>რეკომენდებული სატესტო პაკეტი</small><strong>${escapeHtml(quote.name)}</strong></div><b>${money(quote.cost)}</b></div>
     <p>${escapeHtml(tariffs[quote.key].description)}</p>
     <p class="quote-details">ილუსტრაციული ფასი · ${money(quote.daily)} დღეში × ${current.days} დღე × ${quote.regionFactor} (რეგიონი) × ${quote.goalFactor} (მიზანი)${quote.fmBrands.length ? ` · FM: ${quote.fmBrands.map(id => brands[id].short).join(', ')}` : ''}</p>
-    ${current.brand === 'relax' ? relaxCampaignSummary(current, form) : ''}
+    ${current.brand === 'relax' ? relaxCampaignSummary(current) : ''}
     <p class="${quote.within ? 'within' : 'over'}">${icon(quote.within ? 'check' : 'ad', 15)} ${quote.within ? 'შეესაბამება შენს ბიუჯეტს' : `ბიუჯეტს აჭარბებს ${money(quote.cost - current.budget)}-ით. შეცვალე ბიუჯეტი, დღეები ან არხები.`}</p>`
   submit.disabled = !quote.within
 }
@@ -284,7 +289,7 @@ function sendRequest(form: HTMLFormElement) {
   openModal(`<div class="modal-head success">${modalClose()}<div class="success-icon">${icon('check', 31)}</div>${demoTag()}
     <h2 id="modal-title">სატესტო მოთხოვნა შექმნილია</h2>
     <p><strong>${order.id}</strong> · ${brands[current.brand].name}<br>${escapeHtml(quote.name)} · ${money(quote.cost)} · სატესტო</p>
-    ${current.brand === 'relax' ? relaxCampaignSummary(current, form) : ''}
+    ${current.brand === 'relax' ? relaxCampaignSummary(current) : ''}
     ${!storageAvailable ? '<p>ბრაუზერის შენახვა მიუწვდომელია. ჩანაწერი ხელმისაწვდომია გვერდის განახლებამდე.</p>' : ''}
     <div class="form-end"><a class="button primary" href="${requestDestination(order)}" data-close>მოთხოვნის ნახვა პანელში ${icon('arrows', 17)}</a><button type="button" class="button button-outline" data-export="${order.id}">JSON ჩამოტვირთვა</button></div>
   </div>`)

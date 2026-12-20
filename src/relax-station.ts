@@ -144,10 +144,9 @@ function relaxAdOffer() {
     '</a></section></main>' + bottom('relax') + relaxDock()
 }
 
-function relaxCampaignSummary(current: Brief, form: HTMLFormElement) {
-  const data = new FormData(form)
-  const audience = escapeHtml(String(data.get('audience') ?? ''))
-  const placement = escapeHtml(String(data.get('placement') ?? ''))
+function relaxCampaignSummary(current: Brief) {
+  const audience = escapeHtml(current.audience ?? '')
+  const placement = escapeHtml(current.placement ?? '')
   return '<dl class="relax-campaign-summary"><div><dt>მიზანი</dt><dd>' + current.goal + '</dd></div>' +
     '<div><dt>სამიზნე აუდიტორია</dt><dd>' + audience + ' · ' + current.region + '</dd></div>' +
     '<div><dt>პერიოდი და ბიუჯეტი</dt><dd>' + current.days + ' დღე · ' + money(current.budget) + '</dd></div>' +
